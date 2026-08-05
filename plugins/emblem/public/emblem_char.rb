@@ -11,7 +11,7 @@ module AresMUSH
         return emblem
       elsif Global.read_config('emblem', 'field_type') == "Group"
         field = Global.read_config('emblem', 'field')
-        group = char.groups(field)
+        group = char.groups[field]
         emblem = group
         return emblem
       elsif Global.read_config('emblem', 'field_type') == "Custom"
