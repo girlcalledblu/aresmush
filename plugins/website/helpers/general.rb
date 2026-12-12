@@ -42,17 +42,10 @@ module AresMUSH
       if !request.enactor.is_valid_api_token?(token)
         return { error: t('webportal.session_expired') } 
       end
-      if !Website.is_valid_api_key?(request.enactor, request.api_key)
+      if !Website.check_api_key(request.api_key)
         return { error: t('webportal.invalid_api_key') } 
       end
       return nil
-    end
-    
-    def self.is_valid_api_key?(enactor, api_key)
-      return true if Website.engine_api_keys.include?(api_key)
-      player_key = Game.master.player_api_keys[api_key]
-      return false if !player_key
-      player_key == enactor.id.to_s
     end
     
     def self.get_file_info(file_path)
@@ -127,10 +120,35 @@ module AresMUSH
       folder = (folder || "").downcase
       return false if !actor
       return true if Website.can_manage_wiki?(actor)
-      return true if AresCentral.alts(actor).map { |a| FilenameSanitizer.sanitize(a.name) }.include?(folder)
+      return true if AresCentral.alts(actor).map { |a| Website.sanitize_filename(a.name) }.include?(folder)
       return true if ((folder == "theme_images") && Website.can_manage_theme?(actor))
       return true if (Global.read_config("website", "public_wiki_folders") || [ "misc" ]).map { |f| f.downcase }.include?(folder)
       return false
+    end
+    
+    # Raises error if the root folder is outside the expected path
+    def self.check_root_folder(actual, expected)
+      expanded = File.expand_path(actual)
+      if (File.dirname(expanded) != expected)
+        Global.logger.error "Path outside uploads dir: actual=#{actual} expanded=#{expanded} expected=#{expected}"
+        raise "Invalid file path."
+      end
+    end
+    
+    def self.build_uploads_path(folder, file = nil)      
+      folder = Website.sanitize_filename(folder)
+      folder_path = File.join(AresMUSH.website_uploads_path, folder)
+
+      # The sanitizer should prevent shenanigans, but just make sure we're still in the uploads folder
+      Website.check_root_folder(folder_path, AresMUSH.website_uploads_path)
+      
+      if (file)
+        file = Website.sanitize_filename(file)
+        file_path = File.join(AresMUSH.website_uploads_path, folder, file)
+        Website.check_root_folder(file_path, folder_path)
+      end      
+      
+      return file ? file_path : folder_path
     end
     
     def self.folder_size_kb(folder)

@@ -4,11 +4,10 @@ module AresMUSH
     class FileUploadRequestHandler
       def handle(request)
         enactor = request.enactor
-        name = (request.args['name'] || "").downcase
+        name = Website.sanitize_filename(request.args['name'])
+        folder = Website.sanitize_filename(request.args['folder'])
         description = request.args['description']
         allow_overwrite = (request.args['allow_overwrite'] || "").to_bool
-        folder = (request.args['folder'] || "").downcase
-        size_kb = (request.args['size_kb'] || "").to_i
         data = request.args['data']
         
         error = Website.check_login(request)
@@ -31,11 +30,11 @@ module AresMUSH
         is_wiki_admin = Website.can_manage_wiki?(enactor)
         extension = File.extname(name) || ""
 
-        allowed_extensions = (Global.read_config("website", "uploadable_extensions") || []).map { |e| e.downcase }
-        if (allowed_extensions.any?)
-          if (!is_wiki_admin && !allowed_extensions.include?(extension.downcase))
-            return { error: t('webportal.only_upload_images', extensions: allowed_extensions.join(", ")) }
-          end
+        allowed_extensions = (Global.read_config("website", "uploadable_extensions") || [ '.jpg', '.png', '.gif' ] )
+          .map { |e| e.downcase }
+
+        if (!is_wiki_admin && !allowed_extensions.include?(extension.downcase))
+          return { error: t('webportal.only_upload_images', extensions: allowed_extensions.join(", ")) }
         end
         
         # Unapproved chars can only update their own profile image.
@@ -46,13 +45,15 @@ module AresMUSH
         end
         
         max_upload_kb = Global.read_config("website", "max_upload_size_kb")
+        
+        decoded_data = Base64.decode64(data.after(','))
+        
+        size_kb = decoded_data.bytesize
         if (size_kb > max_upload_kb && !is_wiki_admin)
           return { error: t('webportal.max_upload_kb', :kb => max_upload_kb) }
         end
         
-        name = FilenameSanitizer.sanitize name
-        folder = FilenameSanitizer.sanitize folder
-        folder_path = File.join(AresMUSH.website_uploads_path, folder)
+        folder_path = Website.build_uploads_path(folder)
         
         if (!Dir.exist?(folder_path))
           Dir.mkdir(folder_path)
@@ -78,7 +79,7 @@ module AresMUSH
           WikiFileMeta.create(name: name, folder: folder, description: description, uploaded_by: enactor)
         end
         
-        File.open(path, 'wb') {|f| f.write Base64.decode64(data.after(',')) }
+        File.open(path, 'wb') {|f| f.write decoded_data }
         
         Website.add_to_recent_changes('file', t('webportal.file_uploaded', :name => "#{folder}/#{name}"), { name: name, folder: folder }, enactor.name)
         
