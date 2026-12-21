@@ -137,6 +137,72 @@ module AresMUSH
         end
         
       end
+      
+      describe :allow_html do
+        before do 
+          allow(Global).to receive(:read_config).with("website", "restricted_pages") { [ "home" ] }
+        end
+        
+        context "restricted page" do
+          it "should allow html if the restricted setting is true" do
+            page = WikiPage.new(name: "home")
+            expect(Global).to receive(:read_config).with("website", "allow_html_in_restricted_wiki") { true }
+            expect(Global).to receive(:read_config).with("website", "allow_html_in_markdown") { false }
+            expect(page.allow_html?).to eq true
+          end
+          
+          it "should not allow html if the restricted setting is false" do
+            page = WikiPage.new(name: "home")
+            expect(Global).to receive(:read_config).with("website", "allow_html_in_restricted_wiki") { false }
+            expect(Global).to receive(:read_config).with("website", "allow_html_in_markdown") { true }
+            expect(page.allow_html?).to eq false
+          end          
+        end
+        
+        context "normal page" do
+          it "should allow html if the global setting is true" do
+            page = WikiPage.new(name: "test")
+            expect(Global).to receive(:read_config).with("website", "allow_html_in_restricted_wiki") { false }
+            expect(Global).to receive(:read_config).with("website", "allow_html_in_markdown") { true }
+            expect(page.allow_html?).to eq true
+          end
+          
+          it "should not allow html if the global setting is false" do
+            page = WikiPage.new(name: "test")
+            expect(Global).to receive(:read_config).with("website", "allow_html_in_restricted_wiki") { true }
+            expect(Global).to receive(:read_config).with("website", "allow_html_in_markdown") { false }
+            expect(page.allow_html?).to eq false
+          end          
+        end
+        
+        
+      end
+      
+      describe :html_tag_block do
+        it "should handle an empty div block" do
+          matches = "[[div]]".match(StartHtmlBlockMarkdownExtension.regex)
+          str = StartHtmlBlockMarkdownExtension.parse(matches)
+          expect(str).to eq "<div>"
+        end
+
+        it "should handle a simple div block" do
+          matches = "[[div class=\"foo\"]]".match(StartHtmlBlockMarkdownExtension.regex)
+          str = StartHtmlBlockMarkdownExtension.parse(matches)
+          expect(str).to eq "<div class=\"foo\">"
+        end
+
+        it "should handle a div block with multiple classes and wacky spacing" do
+          matches = "[[div class=  \"foo bar  \"  ]]".match(StartHtmlBlockMarkdownExtension.regex)
+          str = StartHtmlBlockMarkdownExtension.parse(matches)
+          expect(str).to eq "<div class=  \"foo bar  \">"
+        end
+        
+        it "should ignore style in div block" do
+          matches = "[[div style=\"baz\" class=\"foo-bar\"]]".match(StartHtmlBlockMarkdownExtension.regex)
+          str = StartHtmlBlockMarkdownExtension.parse(matches)
+          expect(str).to eq "<div class=\"foo-bar\">"
+        end
+      end
     end
   end
 end
